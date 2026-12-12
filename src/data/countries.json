@@ -1,7 +1,7 @@
 {
  "meta": {
   "source": "live",
-  "generatedAt": "2026-12-12T12:45:21.288Z",
+  "generatedAt": "2026-12-12T12:53:45.467Z",
   "countryCount": 193,
   "sources": [
    {
@@ -24,7 +24,7 @@
     "ok": true
    },
    {
-    "name": "OECD Analytical House Price Indicators",
+    "name": "OECD Analytical House Price Indicators (via the DBnomics mirror)",
     "url": "https://data-explorer.oecd.org/",
     "indicators": [
      "HPI_YDH"
