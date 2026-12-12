@@ -74,14 +74,60 @@ async function wbCountries() {
     }));
 }
 
-/** Returns Map<iso3, Record<year, number>> for one WDI indicator. */
+const DBNOMICS = "https://api.db.nomics.world/v22";
+const mirrorUsed = new Set();
+
+/**
+ * Returns Map<iso3, Record<year, number>> for one WDI indicator. Tries the World
+ * Bank API first; if it keeps failing, falls back to the DBnomics mirror of WDI.
+ */
 async function wbIndicator(code, fromYear) {
+  try {
+    return await wbIndicatorDirect(code, fromYear);
+  } catch (err) {
+    console.warn(`  World Bank API failed for ${code} (${err.message}); trying DBnomics mirror…`);
+    const out = await dbnomicsIndicator(code, fromYear);
+    mirrorUsed.add(code);
+    return out;
+  }
+}
+
+async function dbnomicsIndicator(code, fromYear) {
+  const out = new Map();
+  let offset = 0;
+  let total = Infinity;
+  while (offset < total) {
+    const dims = encodeURIComponent(JSON.stringify({ indicator: [code] }));
+    const url = `${DBNOMICS}/series/WB/WDI?dimensions=${dims}&observations=1&limit=1000&offset=${offset}`;
+    const json = JSON.parse(await fetchText(url, { tries: 4 }));
+    const docs = json?.series?.docs ?? [];
+    total = json?.series?.num_found ?? docs.length;
+    if (offset === 0) console.log(`  DBnomics: ${total} series for ${code}`);
+    for (const doc of docs) {
+      const iso3 = /-([A-Z0-9]{3})$/.exec(doc.series_code ?? "")?.[1] ?? doc.dimensions?.country;
+      if (!iso3 || !Array.isArray(doc.period)) continue;
+      const series = {};
+      doc.period.forEach((p, i) => {
+        const y = Number(String(p).slice(0, 4));
+        const v = Number(doc.value?.[i]);
+        if (y >= fromYear && y <= THIS_YEAR && doc.value?.[i] !== "NA" && Number.isFinite(v)) series[y] = v;
+      });
+      if (Object.keys(series).length) out.set(iso3, series);
+    }
+    if (!docs.length) break;
+    offset += docs.length;
+  }
+  if (out.size === 0) throw new Error(`DBnomics returned no data for ${code}`);
+  return out;
+}
+
+async function wbIndicatorDirect(code, fromYear) {
   const out = new Map();
   let page = 1;
   let pages = 1;
   do {
     const url = `${WB}/country/all/indicator/${code}?format=json&per_page=500&page=${page}&date=${fromYear}:${THIS_YEAR}`;
-    const json = JSON.parse(await fetchText(url));
+    const json = JSON.parse(await fetchText(url, { tries: 3 }));
     pages = json[0]?.pages ?? 1;
     for (const row of json[1] ?? []) {
       if (row.value == null || !row.countryiso3code) continue;
@@ -288,7 +334,11 @@ async function main() {
       generatedAt: new Date().toISOString(),
       countryCount: result.length,
       sources: [
-        { name: "World Bank World Development Indicators", url: "https://data.worldbank.org/", indicators: Object.values(WB_INDICATORS).map(([code]) => code) },
+        {
+          name: mirrorUsed.size ? "World Bank World Development Indicators (some series via the DBnomics mirror)" : "World Bank World Development Indicators",
+          url: "https://data.worldbank.org/",
+          indicators: Object.values(WB_INDICATORS).map(([code]) => code),
+        },
         { name: "IMF World Economic Outlook (DataMapper)", url: "https://www.imf.org/external/datamapper/PCPIPCH", indicators: ["PCPIPCH"], ok: imf.size > 0 },
         { name: "OECD Analytical House Price Indicators", url: "https://data-explorer.oecd.org/", indicators: ["HPI_YDH"], ok: housing.size > 0 },
       ],
