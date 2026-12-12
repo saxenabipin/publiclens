@@ -122,12 +122,14 @@ async function dbnomicsIndicator(code, fromYear) {
 }
 
 async function wbIndicatorDirect(code, fromYear) {
+  const deadline = Date.now() + 150_000; // the API can be very slow; give up and use the mirror
   const out = new Map();
   let page = 1;
   let pages = 1;
   do {
     const url = `${WB}/country/all/indicator/${code}?format=json&per_page=500&page=${page}&date=${fromYear}:${THIS_YEAR}`;
-    const json = JSON.parse(await fetchText(url, { tries: 3 }));
+    if (Date.now() > deadline) throw new Error("World Bank API too slow");
+    const json = JSON.parse(await fetchText(url, { tries: 2 }));
     pages = json[0]?.pages ?? 1;
     for (const row of json[1] ?? []) {
       if (row.value == null || !row.countryiso3code) continue;
