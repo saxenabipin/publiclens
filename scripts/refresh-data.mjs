@@ -183,7 +183,9 @@ async function oecdHousing() {
     return await oecdHousingDirect();
   } catch (err) {
     console.warn(`  OECD API failed (${err.message}); trying DBnomics mirror…`);
-    return await oecdHousingMirror();
+    const out = await oecdHousingMirror();
+    mirrorUsed.add("HPI_YDH");
+    return out;
   }
 }
 
@@ -378,7 +380,7 @@ async function main() {
           indicators: Object.values(WB_INDICATORS).map(([code]) => code),
         },
         { name: "IMF World Economic Outlook (DataMapper)", url: "https://www.imf.org/external/datamapper/PCPIPCH", indicators: ["PCPIPCH"], ok: imf.size > 0 },
-        { name: "OECD Analytical House Price Indicators", url: "https://data-explorer.oecd.org/", indicators: ["HPI_YDH"], ok: housing.size > 0 },
+        { name: `OECD Analytical House Price Indicators${mirrorUsed.has("HPI_YDH") ? " (via the DBnomics mirror)" : ""}`, url: "https://data-explorer.oecd.org/", indicators: ["HPI_YDH"], ok: housing.size > 0 },
       ],
     },
     countries: result,
