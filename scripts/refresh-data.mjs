@@ -20,7 +20,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = path.join(ROOT, "src", "data", "countries.json");
 
 const THIS_YEAR = new Date().getUTCFullYear();
-const START_YEAR = 2005;
+const START_YEAR = 2010;
 const WB = "https://api.worldbank.org/v2";
 const IMF = "https://www.imf.org/external/datamapper/api/v1";
 const OECD_HOUSING =
@@ -39,20 +39,20 @@ const WB_INDICATORS = {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function fetchText(url, { tries = 5, accept = "application/json" } = {}) {
+async function fetchText(url, { tries = 6, accept = "application/json" } = {}) {
   let lastErr;
   for (let i = 0; i < tries; i++) {
     try {
       const res = await fetch(url, {
         headers: { accept, "user-agent": "PublicLens-data-refresh/1.0" },
-        signal: AbortSignal.timeout(120_000),
+        signal: AbortSignal.timeout(60_000),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
       return await res.text();
     } catch (err) {
       lastErr = err;
       console.warn(`  attempt ${i + 1} failed: ${err.message}`);
-      await sleep(3000 * (i + 1));
+      await sleep(Math.min(30_000, 4000 * 2 ** i));
     }
   }
   throw lastErr;
@@ -80,7 +80,7 @@ async function wbIndicator(code, fromYear) {
   let page = 1;
   let pages = 1;
   do {
-    const url = `${WB}/country/all/indicator/${code}?format=json&per_page=2000&page=${page}&date=${fromYear}:${THIS_YEAR}`;
+    const url = `${WB}/country/all/indicator/${code}?format=json&per_page=500&page=${page}&date=${fromYear}:${THIS_YEAR}`;
     const json = JSON.parse(await fetchText(url));
     pages = json[0]?.pages ?? 1;
     for (const row of json[1] ?? []) {
@@ -201,9 +201,19 @@ async function main() {
   const countries = await wbCountries();
 
   const wb = {};
+  // PPP and exchange rates are required. The rest are optional: if the World Bank
+  // API fails for them, prices fall back to IMF inflation and the column shows "–".
+  const REQUIRED = new Set(["ppp", "fx"]);
   for (const [key, [code, fromYear]] of Object.entries(WB_INDICATORS)) {
     console.log(`Fetching World Bank ${code} (${fromYear}–${THIS_YEAR})…`);
-    wb[key] = await wbIndicator(code, fromYear);
+    try {
+      wb[key] = await wbIndicator(code, fromYear);
+    } catch (err) {
+      if (REQUIRED.has(key)) throw err;
+      console.warn(`World Bank ${code} failed, continuing without it: ${err.message}`);
+      wb[key] = new Map();
+    }
+    await sleep(1000);
   }
 
   let imf = new Map();
