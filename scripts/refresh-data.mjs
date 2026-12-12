@@ -177,7 +177,43 @@ function parseCsv(text) {
 
 /** OECD house price-to-income ratio index (2015 = 100), annual. OECD members + a few partners. */
 async function oecdHousing() {
-  const csv = await fetchText(OECD_HOUSING, { accept: "application/vnd.sdmx.data+csv" });
+  try {
+    return await oecdHousingDirect();
+  } catch (err) {
+    console.warn(`  OECD API failed (${err.message}); trying DBnomics mirror…`);
+    return await oecdHousingMirror();
+  }
+}
+
+/** DBnomics mirror of OECD HOUSE_PRICES; series codes look like "A.AUS.HPI_YDH". */
+async function oecdHousingMirror() {
+  const out = new Map();
+  let offset = 0;
+  let total = Infinity;
+  while (offset < total) {
+    const url = `${DBNOMICS}/series/OECD/HOUSE_PRICES?observations=1&limit=1000&offset=${offset}`;
+    const json = JSON.parse(await fetchText(url, { tries: 4 }));
+    const docs = json?.series?.docs ?? [];
+    total = json?.series?.num_found ?? docs.length;
+    for (const doc of docs) {
+      const m = /^A\.([A-Z0-9]{3})\.HPI_YDH$/.exec(doc.series_code ?? "");
+      if (!m || !Array.isArray(doc.period)) continue;
+      const series = {};
+      doc.period.forEach((p, i) => {
+        const v = Number(doc.value?.[i]);
+        if (doc.value?.[i] !== "NA" && Number.isFinite(v)) series[String(p).slice(0, 4)] = v;
+      });
+      if (Object.keys(series).length) out.set(m[1], series);
+    }
+    if (!docs.length) break;
+    offset += docs.length;
+  }
+  if (out.size === 0) throw new Error("DBnomics returned no OECD HPI_YDH series");
+  return out;
+}
+
+async function oecdHousingDirect() {
+  const csv = await fetchText(OECD_HOUSING, { accept: "application/vnd.sdmx.data+csv", tries: 2 });
   const [header, ...rows] = parseCsv(csv);
   const col = (name) => header.indexOf(name);
   const iArea = col("REF_AREA");

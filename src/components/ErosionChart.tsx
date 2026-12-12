@@ -18,6 +18,11 @@ export function ErosionChart({ selected, baseYear }: { selected: Selected[]; bas
   const data = [...rows.values()].sort((a, b) => a.year - b.year);
   const lastYear = Math.max(...selected.map((s) => latestIndexYear(s.country)));
   const actualThrough = Math.min(...selected.map((s) => s.country.priceIndexActualThrough));
+  const minValue = Math.min(...data.flatMap((r) => selected.map((s) => r[s.country.iso3]).filter((v) => v != null)));
+  const yMin = Math.max(0, Math.floor(minValue / 10) * 10);
+  const step = 100 - yMin > 40 ? 20 : 10;
+  const ticks: number[] = [];
+  for (let t = 100; t >= yMin; t -= step) ticks.unshift(t);
   const names = new Map(selected.map((s) => [s.country.iso3, s.country.name]));
 
   return (
@@ -36,7 +41,7 @@ export function ErosionChart({ selected, baseYear }: { selected: Selected[]; bas
               />
             )}
             <XAxis dataKey="year" type="number" domain={["dataMin", "dataMax"]} allowDecimals={false} tickLine={false} axisLine={{ stroke: "var(--grid)" }} tick={{ fill: "var(--text-secondary)", fontSize: 12 }} />
-            <YAxis tickLine={false} axisLine={false} width={44} tick={{ fill: "var(--text-secondary)", fontSize: 12 }} domain={["auto", 100]} />
+            <YAxis tickLine={false} axisLine={false} width={44} tick={{ fill: "var(--text-secondary)", fontSize: 12 }} domain={[ticks[0], 100]} ticks={ticks} allowDataOverflow />
             <Tooltip
               cursor={{ stroke: "var(--text-secondary)", strokeDasharray: "3 3" }}
               contentStyle={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 8, fontSize: 13 }}

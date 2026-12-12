@@ -1,5 +1,5 @@
 import type { Country } from "@/lib/types";
-import { cumulativeInflation, marketConversion, pppEquivalent, relativePriceLevel } from "@/lib/calc";
+import { cumulativeInflation, marketConversion, pppEquivalent, relativePriceLevel, roundSig } from "@/lib/calc";
 import { money, num, pct } from "@/lib/format";
 import type { Selected } from "./PaycheckExplorer";
 
@@ -39,11 +39,11 @@ export function ComparisonTable({ selected, home, salary, baseYear }: { selected
                     </span>
                   </th>
                   <td className="px-3 py-3 text-right tabular-nums font-semibold">
-                    {money(pppEquivalent(salary, home, c), c.currency)}
+                    {money(isHome ? salary : roundSig(pppEquivalent(salary, home, c)), c.currency)}
                     <Yr y={c.ppp.year} />
                   </td>
                   <td className="px-3 py-3 text-right tabular-nums">
-                    {money(marketConversion(salary, home, c), c.currency)}
+                    {money(isHome ? salary : roundSig(marketConversion(salary, home, c)), c.currency)}
                     <Yr y={c.fx.year} />
                   </td>
                   <td className="px-3 py-3 text-right tabular-nums">{isHome ? "–" : pct(relativePriceLevel(home, c), { signed: true })}</td>

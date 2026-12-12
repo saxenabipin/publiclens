@@ -1,11 +1,11 @@
 import type { Country } from "@/lib/types";
-import { marketConversion, pppEquivalent, relativePriceLevel } from "@/lib/calc";
+import { marketConversion, pppEquivalent, relativePriceLevel, roundSig } from "@/lib/calc";
 import { money, pct } from "@/lib/format";
 import { DataYear } from "./DataYear";
 
 export function HeroCard({ salary, home, target }: { salary: number; home: Country; target: Country }) {
-  const needed = pppEquivalent(salary, home, target);
-  const market = marketConversion(salary, home, target);
+  const needed = roundSig(pppEquivalent(salary, home, target));
+  const market = roundSig(marketConversion(salary, home, target));
   const rel = relativePriceLevel(home, target);
   const cheaper = rel < 0;
   const gap = market - needed;
@@ -21,7 +21,7 @@ export function HeroCard({ salary, home, target }: { salary: number; home: Count
       </p>
       <p className="mt-1 text-muted">
         buys about what {money(salary, home.currency)} does in {home.name}
-        {!sameCurrency && target.currency && <> ({money(needed / target.fx.value, "USD")} in US dollars)</>}.
+        {!sameCurrency && target.currency && <> ({money(roundSig(needed / target.fx.value), "USD")} in US dollars)</>}.
       </p>
 
       <p className="mt-5 max-w-3xl text-lg leading-relaxed">

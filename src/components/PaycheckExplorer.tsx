@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import type { Country, Dataset } from "@/lib/types";
-import { cumulativeInflation, firstIndexYear, latestIndexYear, marketConversion, niceRound, relativePriceLevel } from "@/lib/calc";
+import { cumulativeInflation, firstIndexYear, latestIndexYear, marketConversion, niceRound, relativePriceLevel, roundSig } from "@/lib/calc";
 import { money, pct } from "@/lib/format";
 import { HOME_COLOR, MAX_COMPARE, SLOT_COLORS } from "./palette";
 import { HeroCard } from "./HeroCard";
@@ -162,7 +162,7 @@ export function PaycheckExplorer({ data }: { data: Dataset }) {
             <p className="mt-2 text-[15px] leading-relaxed">
               Prices in {home.name} are up <strong>{pct(homeInflation)}</strong> since {effectiveBase}. A salary of{" "}
               {money(salary, home.currency)} back then would need to be{" "}
-              <strong>{money(salary * (1 + homeInflation), home.currency)}</strong> in {latestYear} to buy the same things.
+              <strong>{money(roundSig(salary * (1 + homeInflation)), home.currency)}</strong> in {latestYear} to buy the same things.
             </p>
           )}
           <ErosionChart selected={all} baseYear={effectiveBase} />

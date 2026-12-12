@@ -51,3 +51,10 @@ export function niceRound(n: number): number {
   const mag = Math.pow(10, Math.max(0, Math.floor(Math.log10(n)) - 1));
   return Math.round(n / mag) * mag;
 }
+
+/** Rounds to `digits` significant figures so estimates don't look falsely precise. */
+export function roundSig(n: number, digits = 3): number {
+  if (!Number.isFinite(n) || n === 0) return n;
+  const mag = Math.pow(10, Math.floor(Math.log10(Math.abs(n))) - digits + 1);
+  return Math.round(n / mag) * mag;
+}
