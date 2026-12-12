@@ -27,29 +27,32 @@ const OECD_HOUSING =
   "https://sdmx.oecd.org/public/rest/data/OECD.ECO.MPD,DSD_AN_HOUSE_PRICES@DF_HOUSE_PRICES,1.0/all" +
   "?dimensionAtObservation=AllDimensions&format=csvfilewithlabels";
 
+// [indicator code, first year needed]. Only the price index needs long history.
+const RECENT = THIS_YEAR - 9;
 const WB_INDICATORS = {
-  ppp: "PA.NUS.PRVT.PP", // PPP conversion factor, private consumption (LCU per international $)
-  fx: "PA.NUS.FCRF", // Official exchange rate (LCU per US$, period average)
-  cpi: "FP.CPI.TOTL", // Consumer price index (2010 = 100)
-  inflation: "FP.CPI.TOTL.ZG", // Inflation, consumer prices (annual %)
-  gniPcPpp: "NY.GNP.PCAP.PP.CD", // GNI per capita, PPP (current international $)
+  ppp: ["PA.NUS.PRVT.PP", RECENT], // PPP conversion factor, private consumption (LCU per international $)
+  fx: ["PA.NUS.FCRF", RECENT], // Official exchange rate (LCU per US$, period average)
+  cpi: ["FP.CPI.TOTL", START_YEAR], // Consumer price index (2010 = 100)
+  inflation: ["FP.CPI.TOTL.ZG", START_YEAR], // Inflation, consumer prices (annual %)
+  gniPcPpp: ["NY.GNP.PCAP.PP.CD", RECENT], // GNI per capita, PPP (current international $)
 };
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function fetchText(url, { tries = 4, accept = "application/json" } = {}) {
+async function fetchText(url, { tries = 5, accept = "application/json" } = {}) {
   let lastErr;
   for (let i = 0; i < tries; i++) {
     try {
       const res = await fetch(url, {
         headers: { accept, "user-agent": "PublicLens-data-refresh/1.0" },
-        signal: AbortSignal.timeout(90_000),
+        signal: AbortSignal.timeout(120_000),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
       return await res.text();
     } catch (err) {
       lastErr = err;
-      await sleep(1500 * (i + 1));
+      console.warn(`  attempt ${i + 1} failed: ${err.message}`);
+      await sleep(3000 * (i + 1));
     }
   }
   throw lastErr;
@@ -72,12 +75,12 @@ async function wbCountries() {
 }
 
 /** Returns Map<iso3, Record<year, number>> for one WDI indicator. */
-async function wbIndicator(code) {
+async function wbIndicator(code, fromYear) {
   const out = new Map();
   let page = 1;
   let pages = 1;
   do {
-    const url = `${WB}/country/all/indicator/${code}?format=json&per_page=20000&page=${page}&date=${START_YEAR}:${THIS_YEAR}`;
+    const url = `${WB}/country/all/indicator/${code}?format=json&per_page=2000&page=${page}&date=${fromYear}:${THIS_YEAR}`;
     const json = JSON.parse(await fetchText(url));
     pages = json[0]?.pages ?? 1;
     for (const row of json[1] ?? []) {
@@ -198,9 +201,9 @@ async function main() {
   const countries = await wbCountries();
 
   const wb = {};
-  for (const [key, code] of Object.entries(WB_INDICATORS)) {
-    console.log(`Fetching World Bank ${code}…`);
-    wb[key] = await wbIndicator(code);
+  for (const [key, [code, fromYear]] of Object.entries(WB_INDICATORS)) {
+    console.log(`Fetching World Bank ${code} (${fromYear}–${THIS_YEAR})…`);
+    wb[key] = await wbIndicator(code, fromYear);
   }
 
   let imf = new Map();
@@ -275,7 +278,7 @@ async function main() {
       generatedAt: new Date().toISOString(),
       countryCount: result.length,
       sources: [
-        { name: "World Bank World Development Indicators", url: "https://data.worldbank.org/", indicators: Object.values(WB_INDICATORS) },
+        { name: "World Bank World Development Indicators", url: "https://data.worldbank.org/", indicators: Object.values(WB_INDICATORS).map(([code]) => code) },
         { name: "IMF World Economic Outlook (DataMapper)", url: "https://www.imf.org/external/datamapper/PCPIPCH", indicators: ["PCPIPCH"], ok: imf.size > 0 },
         { name: "OECD Analytical House Price Indicators", url: "https://data-explorer.oecd.org/", indicators: ["HPI_YDH"], ok: housing.size > 0 },
       ],
